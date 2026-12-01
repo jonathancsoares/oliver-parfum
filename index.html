@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#171717"><meta name="description" content="Gestão da Oliver Parfum">
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg">
-<title>Oliver Parfum v3.0</title>
+<title>Oliver Parfum v3.1</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f0e9;color:#171717;font-family:Arial,sans-serif;padding-bottom:78px}
 .wrap{max-width:620px;margin:auto;padding:18px 15px}.brand{text-align:center;margin:6px 0 20px}.logo{font:700 30px Georgia,serif;letter-spacing:2px}.sub{font-size:10px;letter-spacing:4px;color:#9a783d}
@@ -24,6 +24,7 @@ input,select{width:100%;padding:12px;border:1px solid #ddd5c8;border-radius:11px
 .product-tab{flex:0 0 auto;background:#e8e3da;color:#171717;padding:10px 13px;border-radius:999px;font-size:12px}
 .product-tab.active{background:#171717;color:#e4c477}
 .product-count{font-size:11px;color:#777;margin:0 2px 8px}
+.payment-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0}.payment-tab{background:#e8e3da;color:#171717;padding:11px 6px;font-size:11px}.payment-tab.active{background:#171717;color:#e4c477}.payment-name{display:flex;align-items:center;justify-content:space-between;gap:10px}.payment-name strong{min-width:0;overflow-wrap:anywhere}.payment-open{background:#e8e3da;padding:8px 12px;font-size:11px;white-space:nowrap}
 .addline{display:grid;grid-template-columns:1fr 80px 110px auto;gap:7px;align-items:end}@media(max-width:480px){.addline{grid-template-columns:1fr 70px 95px}.addline button{grid-column:1/-1}}
 </style></head>
 <body>
@@ -79,7 +80,7 @@ input,select{width:100%;padding:12px;border:1px solid #ddd5c8;border-radius:11px
 <div class="field"><label>Cliente</label><select id="e_cliente"></select></div>
 <div class="grid"><div class="field"><label>Produto</label><select id="e_produto"></select></div><div class="field"><label>Quantidade</label><input id="e_qtd" type="number" min="1" value="1"></div></div>
 <div class="grid"><div class="field"><label>Valor combinado</label><input id="e_valor" inputmode="decimal"></div><div class="field"><label>Status</label><select id="e_status"><option>Pendente</option><option>Confirmada</option><option>Pronta</option><option>Entregue</option><option>Cancelada</option></select></div></div>
-<div class="field"><label>Observações</label><input id="e_obs" placeholder="Ex.: encomenda para sexta-feira"></div>
+<div class="field"><label>Data do pedido</label><input id="e_data" type="date"></div><div class="field"><label>Observações</label><input id="e_obs" placeholder="Ex.: encomenda para sexta-feira"></div>
 <button class="primary" onclick="addOrder()">ADICIONAR ENCOMENDA</button></div><div class="card"><h2>Encomendas salvas</h2><div id="ordersList"></div></div></section>
 
 <section id="vendas" class="page"><div class="card"><h2>Nova venda</h2>
@@ -96,9 +97,12 @@ input,select{width:100%;padding:12px;border:1px solid #ddd5c8;border-radius:11px
 <div class="kpi"><span>Total recebido</span><strong id="pg_recebido">R$ 0,00</strong></div>
 <div class="kpi"><span>A receber</span><strong id="pg_receber">R$ 0,00</strong></div>
 </div>
-<div class="card"><h2>✅ Quem pagou</h2><div id="pg_pagos"></div></div>
-<div class="card"><h2>🟡 Pagamentos parciais</h2><div id="pg_parciais"></div></div>
-<div class="card"><h2>⏳ Falta pagar</h2><div id="pg_pendentes"></div></div>
+<div class="payment-tabs" id="paymentTabs">
+<button class="payment-tab active" data-payment-tab="pagos">✅ Pagos</button>
+<button class="payment-tab" data-payment-tab="parciais">🟡 Parciais</button>
+<button class="payment-tab" data-payment-tab="pendentes">⏳ Não pagos</button>
+</div>
+<div class="card"><div id="paymentList"></div></div>
 </section>
 
 <section id="balanco" class="page">
@@ -143,8 +147,12 @@ input,select{width:100%;padding:12px;border:1px solid #ddd5c8;border-radius:11px
 </nav>
 <script>
 const brl=v=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(v||0);
-const num=x=>{let s=(x||'').toString().replace(/\./g,'').replace(',','.').replace(/[^\d.-]/g,'');return parseFloat(s)||0};
+const num=x=>{let s=(x??'').toString().trim().replace(/R\$/gi,'').replace(/\s/g,'').replace(/[^\d,.-]/g,'');if(s.includes(',')){s=s.replace(/\./g,'').replace(',','.')}return parseFloat(s)||0};
 const $=id=>document.getElementById(id);
+const todayISO=()=>new Date().toISOString().slice(0,10);
+const toISODate=v=>{if(!v)return todayISO();if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;const m=String(v).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return m?`${m[3]}-${m[2]}-${m[1]}`:todayISO()};
+const displayDate=v=>{const d=toISODate(v);return d.split('-').reverse().join('/')};
+let activePaymentTab='pagos';
 const store={get:(k,d)=>JSON.parse(localStorage.getItem(k)||JSON.stringify(d)),set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
 let clients=store.get('clients',[{nome:'Valmira',tel:'',cidade:'',obs:''},{nome:'Glenda',tel:'',cidade:'',obs:''},{nome:'Thalia',tel:'',cidade:'',obs:''},{nome:'Luciene',tel:'',cidade:'',obs:''},{nome:'Marcos Mefsa',tel:'',cidade:'',obs:''},{nome:'Anderson Mefsa',tel:'',cidade:'',obs:''},{nome:'Eliane',tel:'',cidade:'',obs:''},{nome:'Simone',tel:'',cidade:'',obs:''},{nome:'Marcelo',tel:'',cidade:'',obs:''}]);
 let products=store.get('products',[{nome:'Charlota',tam:'25ml',cat:'Perfume',custo:0,preco:80,estoque:0,obs:''},{nome:'Amber',tam:'30ml',cat:'Perfume',custo:0,preco:135,estoque:0},{nome:'Baccarat Rouge',tam:'100ml',cat:'Perfume',custo:0,preco:380,estoque:0},{nome:'Delina de Marly',tam:'25ml',cat:'Perfume',custo:0,preco:0,estoque:0},{nome:'Le Moment (bolsinha)',tam:'25ml',cat:'Perfume',custo:0,preco:160,estoque:0},{nome:'Gaultier Divine',tam:'25ml',cat:'Perfume',custo:0,preco:0,estoque:0},{nome:'Silver Scent Intense',tam:'25ml',cat:'Perfume',custo:0,preco:70,estoque:0},{nome:'Angel Elixir',tam:'25ml',cat:'Perfume',custo:0,preco:70,estoque:0},{nome:'Scandal',tam:'25ml',cat:'Perfume',custo:0,preco:80,estoque:0},{nome:'Delina de Meliora',tam:'25ml',cat:'Perfume',custo:0,preco:0,estoque:0}]);
@@ -282,6 +290,7 @@ function saveInvestment(){
 function updateSale(i){
   const paid = Math.max(0, num($('paid_'+i).value));
   sales[i].pago = Math.min(paid, sales[i].total);
+  if(sales[i].pago>0&&!sales[i].pagamentoData)sales[i].pagamentoData=todayISO();
   sales[i].status = $('status_'+i).value;
   if(sales[i].pago >= sales[i].total){ sales[i].pago=sales[i].total; sales[i].status='Pago'; }
   else if(sales[i].pago > 0 && sales[i].status === 'Pago') sales[i].status='Parcial';
@@ -308,7 +317,7 @@ function addSaleMulti(){
     items.push({produto:p.nome,tam:p.tam,qtd:x.qtd,unit:tipo==='Consumo próprio'?0:x.unit,custo:p.custo,pi:x.pi});
   }
   if(tipo==='Consumo próprio'){total=0;pago=0;}
-  sales.unshift({id:Date.now(),data:new Date().toLocaleDateString('pt-BR'),cliente:tipo==='Consumo próprio'?'Consumo próprio':cliente,items,produto:items.map(x=>x.produto).join(' + '),tam:items.map(x=>x.tam).join(' + '),qtd:items.reduce((a,x)=>a+x.qtd,0),unit:0,total,pag:tipo==='Consumo próprio'?'Consumo próprio':$('v_pag').value,status:tipo==='Consumo próprio'?'Consumo próprio':(pago>=total?'Pago':pago>0?'Parcial':$('v_status').value),pago,tipo});
+  sales.unshift({id:Date.now(),data:new Date().toLocaleDateString('pt-BR'),cliente:tipo==='Consumo próprio'?'Consumo próprio':cliente,items,produto:items.map(x=>x.produto).join(' + '),tam:items.map(x=>x.tam).join(' + '),qtd:items.reduce((a,x)=>a+x.qtd,0),unit:0,total,pag:tipo==='Consumo próprio'?'Consumo próprio':$('v_pag').value,status:tipo==='Consumo próprio'?'Consumo próprio':(pago>=total?'Pago':pago>0?'Parcial':$('v_status').value),pago,pagamentoData:pago>0?todayISO():'',tipo});
   saleCart=[];saveAll();renderAll();renderCart();$('v_pago').value='0';$('v_tipo').value='Venda';toast(tipo==='Consumo próprio'?'Consumo baixado ✓':'Venda registrada ✓');
 }
 function editSale(i){
@@ -352,26 +361,37 @@ function renderBalance(){
   $('b_fat').textContent=brl(fat);$('b_bruto').textContent=brl(bruto);$('b_liquido').textContent=brl(bruto);$('b_receber').textContent=brl(receber);$('b_estoque_custo').textContent=brl(estoqueCusto);$('b_estoque_venda').textContent=brl(estoqueVenda);$('b_estoque_lucro').textContent=brl(estoqueLucro);$('b_capital').textContent=brl(investment);$('b_caixa').textContent=brl(caixa);$('b_patrimonio').textContent=brl(patrimonio);$('b_resultado').textContent=brl(resultado);if($('balancoCaixa'))$('balancoCaixa').value=caixa.toFixed(2).replace('.',',');
 }
 function renderPayments(){
-  const norm=sales.map((s,i)=>{
+  // Consumo próprio é movimentação de estoque, não uma venda nem uma cobrança.
+  const norm=sales.map((s,i)=>({s,i})).filter(({s})=>s.tipo!=='Consumo próprio'&&s.status!=='Consumo próprio'&&s.pag!=='Consumo próprio').map(({s,i})=>{
     const total=Number(s.total||0);
     const pago=Math.min(total,Math.max(0,Number(s.pago||0)));
     const restante=Math.max(0,total-pago);
-    const status=pago>=total&&total>0?'Pago':pago>0?'Parcial':'Pendente';
+    const status=total>0&&pago>=total?'Pago':pago>0?'Parcial':'Pendente';
     return {s,i,total,pago,restante,status};
   });
   const total=norm.reduce((a,x)=>a+x.total,0);
   const recebido=norm.reduce((a,x)=>a+x.pago,0);
   const receber=norm.reduce((a,x)=>a+x.restante,0);
   $('pg_total').textContent=brl(total);$('pg_recebido').textContent=brl(recebido);$('pg_receber').textContent=brl(receber);
-  const card=x=>`<details class="item"><summary><strong>${esc(x.s.cliente||'Sem cliente')}</strong><small>${esc(x.s.produto||'')} · Total ${brl(x.total)} · Pago ${brl(x.pago)} · Falta ${brl(x.restante)}</small></summary><div class="editbox"><div class="row"><span>Total</span><strong>${brl(x.total)}</strong></div><div class="row"><span>Já pago</span><strong>${brl(x.pago)}</strong></div><div class="row"><span>Falta pagar</span><strong>${brl(x.restante)}</strong></div><div class="field"><label>Atualizar valor pago</label><input id="paid_${x.i}" inputmode="decimal" value="${moneyInput(x.pago)}"></div><div class="actions"><button class="gold" onclick="updatePaymentFromPayments(${x.i})">SALVAR PAGAMENTO</button></div></div></details>`;
-  const empty=t=>`<div class="empty">${t}</div>`;
-  $('pg_pagos').innerHTML=norm.filter(x=>x.status==='Pago').map(card).join('')||empty('Ninguém com pagamento quitado');
-  $('pg_parciais').innerHTML=norm.filter(x=>x.status==='Parcial').map(card).join('')||empty('Nenhum pagamento parcial');
-  $('pg_pendentes').innerHTML=norm.filter(x=>x.status==='Pendente').map(card).join('')||empty('Nenhum pagamento pendente');
+  const card=x=>`<details class="item"><summary><div class="payment-name"><strong>${esc(x.s.cliente||'Sem cliente')}</strong><span class="payment-open">ABRIR</span></div></summary><div class="editbox">
+    <div class="row"><span>Produto(s)</span><strong>${esc(x.s.produto||'')}</strong></div>
+    <div class="row"><span>Data da venda</span><strong>${esc(x.s.data||'—')}</strong></div>
+    <div class="row"><span>Total</span><strong>${brl(x.total)}</strong></div>
+    <div class="row"><span>Já pago</span><strong>${brl(x.pago)}</strong></div>
+    <div class="row"><span>Falta pagar</span><strong>${brl(x.restante)}</strong></div>
+    <div class="field"><label>Data do pagamento</label><input id="paydate_${x.i}" type="date" value="${toISODate(x.s.pagamentoData||x.s.data)}"></div>
+    <div class="field"><label>Valor pago</label><input id="paid_${x.i}" inputmode="decimal" value="${moneyInput(x.pago)}"></div>
+    <div class="actions"><button class="gold" onclick="updatePaymentFromPayments(${x.i})">SALVAR PAGAMENTO</button></div></div></details>`;
+  const filtered=norm.filter(x=>x.status===(activePaymentTab==='pagos'?'Pago':activePaymentTab==='parciais'?'Parcial':'Pendente'));
+  const empty=activePaymentTab==='pagos'?'Ninguém com pagamento quitado':activePaymentTab==='parciais'?'Nenhum pagamento parcial':'Ninguém com pagamento pendente';
+  $('paymentList').innerHTML=filtered.map(card).join('')||`<div class="empty">${empty}</div>`;
+  document.querySelectorAll('[data-payment-tab]').forEach(btn=>btn.classList.toggle('active',btn.dataset.paymentTab===activePaymentTab));
 }
+document.querySelectorAll('[data-payment-tab]').forEach(btn=>btn.addEventListener('click',()=>{activePaymentTab=btn.dataset.paymentTab;renderPayments()}));
 function updatePaymentFromPayments(i){
   const paid=Math.max(0,Number(num($('paid_'+i).value)));
   sales[i].pago=Math.min(paid,Number(sales[i].total||0));
+  sales[i].pagamentoData=$('paydate_'+i)?.value||sales[i].pagamentoData||todayISO();
   sales[i].status=sales[i].pago>=Number(sales[i].total||0)?'Pago':sales[i].pago>0?'Parcial':'Pendente';
   store.set('sales',sales);renderAll();toast('Pagamento atualizado ✓');
 }
@@ -383,14 +403,14 @@ function addOrder(){
   const qtd=Math.max(1,Math.floor(num($('e_qtd').value)||1));
   const valor=Math.max(0,num($('e_valor').value)||Number(p?.preco||0));
   if(!cliente||!p)return toast('Selecione cliente e produto');
-  orders.unshift({id:Date.now(),data:new Date().toLocaleDateString('pt-BR'),cliente,produto:p.nome,tam:p.tam,qtd,valor,status:$('e_status').value,obs:$('e_obs').value.trim()});
+  orders.unshift({id:Date.now(),data:$('e_data').value||todayISO(),cliente,produto:p.nome,tam:p.tam,qtd,valor,status:$('e_status').value,obs:$('e_obs').value.trim()});
   store.set('orders',orders);
-  $('e_qtd').value='1';$('e_valor').value='';$('e_obs').value='';
+  $('e_qtd').value='1';$('e_valor').value='';$('e_obs').value='';$('e_data').value=todayISO();
   renderAll();toast('Encomenda adicionada ✓');
 }
 function updateOrder(i){
   const o=orders[i];
-  o.cliente=$('oe_cliente_'+i).value;o.produto=$('oe_produto_'+i).value;o.qtd=Math.max(1,Math.floor(num($('oe_qtd_'+i).value)||1));o.valor=Math.max(0,num($('oe_valor_'+i).value));o.status=$('oe_status_'+i).value;o.obs=$('oe_obs_'+i).value;
+  o.cliente=$('oe_cliente_'+i).value;o.data=$('oe_data_'+i).value||o.data||todayISO();o.produto=$('oe_produto_'+i).value;o.qtd=Math.max(1,Math.floor(num($('oe_qtd_'+i).value)||1));o.valor=Math.max(0,num($('oe_valor_'+i).value));o.status=$('oe_status_'+i).value;o.obs=$('oe_obs_'+i).value;
   store.set('orders',orders);renderAll();toast('Encomenda atualizada ✓');
 }
 function removeOrder(i){
@@ -477,10 +497,10 @@ $('e_cliente').innerHTML=sortedClientOptions().map(x=>`<option value="${esc(x.c.
 $('e_produto').innerHTML=sortedProductOptions().map(x=>`<option value="${x.i}">${esc(x.p.nome)} • ${esc(x.p.tam)} — ${brl(x.p.preco)}</option>`).join('');
 $('e_produto').onchange=()=>{let p=products[+$('e_produto').value];$('e_valor').value=p?.preco||0};
 if($('e_produto').options.length && !$('e_valor').value){let p=products[+$('e_produto').value];$('e_valor').value=p?.preco||0;}
-$('ordersList').innerHTML=orders.map((o,i)=>`<details class="item"><summary><strong>${esc(o.cliente)} — ${esc(o.produto)}</strong><small>${o.data||''} · ${o.qtd||1} un. · ${brl(o.valor||0)} · ${esc(o.status||'Pendente')}</small></summary><div class="editbox"><div class="grid"><div class="field"><label>Cliente</label><select id="oe_cliente_${i}">${clients.map(c=>`<option ${c.nome===o.cliente?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></div><div class="field"><label>Produto</label><input id="oe_produto_${i}" value="${esc(o.produto)}"></div><div class="field"><label>Quantidade</label><input id="oe_qtd_${i}" type="number" min="1" value="${o.qtd||1}"></div><div class="field"><label>Valor</label><input id="oe_valor_${i}" inputmode="decimal" value="${moneyInput(o.valor||0)}"></div></div><div class="field"><label>Status</label><select id="oe_status_${i}"><option ${o.status==='Pendente'?'selected':''}>Pendente</option><option ${o.status==='Confirmada'?'selected':''}>Confirmada</option><option ${o.status==='Pronta'?'selected':''}>Pronta</option><option ${o.status==='Entregue'?'selected':''}>Entregue</option><option ${o.status==='Cancelada'?'selected':''}>Cancelada</option></select></div><div class="field"><label>Observações</label><input id="oe_obs_${i}" value="${esc(o.obs||'')}"></div><div class="actions"><button class="gold" onclick="updateOrder(${i})">SALVAR ENCOMENDA</button><button class="danger" onclick="removeOrder(${i})">REMOVER</button></div></div></details>`).join('')||'<div class="empty">Nenhuma encomenda cadastrada</div>';
+$('ordersList').innerHTML=orders.map((o,i)=>`<details class="item"><summary><strong>${esc(o.cliente)} — ${esc(o.produto)}</strong><small>${displayDate(o.data)} · ${o.qtd||1} un. · ${brl(o.valor||0)} · ${esc(o.status||'Pendente')}</small></summary><div class="editbox"><div class="grid"><div class="field"><label>Cliente</label><select id="oe_cliente_${i}">${clients.map(c=>`<option ${c.nome===o.cliente?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></div><div class="field"><label>Produto</label><input id="oe_produto_${i}" value="${esc(o.produto)}"></div><div class="field"><label>Quantidade</label><input id="oe_qtd_${i}" type="number" min="1" value="${o.qtd||1}"></div><div class="field"><label>Valor</label><input id="oe_valor_${i}" inputmode="decimal" value="${moneyInput(o.valor||0)}"></div></div><div class="field"><label>Data do pedido</label><input id="oe_data_${i}" type="date" value="${toISODate(o.data)}"></div><div class="field"><label>Status</label><select id="oe_status_${i}"><option ${o.status==='Pendente'?'selected':''}>Pendente</option><option ${o.status==='Confirmada'?'selected':''}>Confirmada</option><option ${o.status==='Pronta'?'selected':''}>Pronta</option><option ${o.status==='Entregue'?'selected':''}>Entregue</option><option ${o.status==='Cancelada'?'selected':''}>Cancelada</option></select></div><div class="field"><label>Observações</label><input id="oe_obs_${i}" value="${esc(o.obs||'')}"></div><div class="actions"><button class="gold" onclick="updateOrder(${i})">SALVAR ENCOMENDA</button><button class="danger" onclick="removeOrder(${i})">REMOVER</button></div></div></details>`).join('')||'<div class="empty">Nenhuma encomenda cadastrada</div>';
 $('v_cliente').innerHTML=sortedClientOptions().map(x=>`<option value="${esc(x.c.nome)}">${esc(x.c.nome)}</option>`).join('');$('v_produto').innerHTML=sortedProductOptions().map(x=>`<option value="${x.i}">${esc(x.p.nome)} • ${esc(x.p.tam)} — ${brl(x.p.preco)} · estoque ${x.p.estoque||0}</option>`).join('');let fat=sales.reduce((a,s)=>a+s.total,0),rec=sales.reduce((a,s)=>a+s.pago,0);$('kFat').textContent=brl(fat);$('kRec').textContent=brl(rec);$('kPend').textContent=brl(fat-rec);$('kVendas').textContent=sales.length;$('investido').textContent=brl(investment);$('roi').textContent=brl(fat-investment);if($('investimentoEdit'))$('investimentoEdit').value=investment.toFixed(2).replace('.',',');$('ultimas').innerHTML=sales.slice(0,5).map(s=>`<details class="item"><summary><strong>${esc(s.cliente)} — ${esc(s.produto)}</strong><small>${s.data||''} · ${brl(s.total)} · ${esc(s.tipo||s.status)}</small></summary></details>`).join('')||'<div class="empty">Nenhuma venda</div>';renderBalance();renderPayments();$('salesList').innerHTML=sales.map((s,i)=>`<details class="item"><summary><strong>${esc(s.cliente)} — ${esc(s.produto)}</strong><small>${s.data||''} · Total ${brl(s.total)} · Pago ${brl(s.pago)} · ${esc(s.tipo||s.pag)}</small></summary><div class="actions"><button class="gold" onclick="editSale(${i})">EDITAR PAGAMENTO</button><button class="danger" onclick="removeSale(${i})">REMOVER VENDA</button></div></div></details>`).join('')||'<div class="empty">Nenhuma venda</div>'}
-$('v_produto').onchange=()=>{let p=products[+$('v_produto').value];$('v_valor').value=p?.preco||0};setupProductTabs();renderAll();calc();renderCart();
-$('v_produto').onchange=()=>{let p=products[+$('v_produto').value];$('v_valor').value=p?.preco||0};
+$('v_produto').onchange=()=>{let p=products[+$('v_produto').value];$('v_valor').value=moneyInput(p?.preco||0)};setupProductTabs();if($('e_data'))$('e_data').value=todayISO();renderAll();calc();renderCart();
+$('v_produto').onchange=()=>{let p=products[+$('v_produto').value];$('v_valor').value=moneyInput(p?.preco||0)};
 renderAll();calc();
 
 // ===== BACKUP / RESTAURAÇÃO =====
