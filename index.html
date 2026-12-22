@@ -63,6 +63,7 @@ input,select{width:100%;padding:12px;border:1px solid #ddd5c8;border-radius:11px
  <div class="grid"><div class="field"><label>Custo total</label><input id="p_custo" inputmode="decimal" placeholder="0,00"></div><div class="field"><label>Preço de venda</label><input id="p_preco" inputmode="decimal"></div></div><div class="field"><label>Estoque</label><input id="p_estoque" type="number" value="0" min="0">
  <div class="field"><label>Observações</label><input id="p_obs"></div>
  <button class="primary" onclick="addProduct()">Adicionar produto</button></div>
+ <div class="card" style="padding:13px"><button class="gold" onclick="downloadStockPDF()">📄 BAIXAR ESTOQUE EM PDF</button><small style="display:block;color:#777;margin-top:8px">Gera uma lista com produtos, quantidades e preços de venda para compartilhar.</small></div>
  <div class="product-tabs" id="productTabs">
    <button class="product-tab active" data-tab="todos">Todos</button>
    <button class="product-tab" data-tab="importados">Importados</button>
@@ -258,6 +259,22 @@ function useProductInCalculator(i){
 }
 function calcCustoTotal(base){base=Number(base||0);return base>0?Math.round((base+2.15+1.50+(base*0.11))*100)/100:0;}
 function addProduct(){let nome=$('p_nome').value.trim();if(!nome)return toast('Informe o produto');let custo=num($('p_custo')?.value||0);let preco=num($('p_preco')?.value||0);let estoque=Math.max(0,num($('p_estoque')?.value||0));products.push({nome,tam:$('p_tam').value.trim(),cat:$('p_tipo').value.trim()||'Perfume',categoria:$('p_cat').value,custo,custoBase:custo,preco,estoque,obs:$('p_obs').value.trim()});store.set('products',products);['p_nome','p_tam','p_tipo','p_custo','p_preco','p_obs'].forEach(x=>{if($(x))$(x).value=''});$('p_cat').value='Arabes';$('p_tipo').value='Perfume';if($('p_estoque'))$('p_estoque').value='0';renderAll();toast('Produto adicionado ✓')}
+
+function downloadStockPDF(){
+  const rows=[...products].sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR',{sensitivity:'base'}));
+  if(!rows.length)return toast('Não há produtos cadastrados');
+  const stamp=new Date().toLocaleDateString('pt-BR');
+  const tableRows=rows.map(p=>`<tr><td>${esc(p.nome||'')}</td><td>${esc(p.tam||'—')}</td><td>${esc(p.categoria||p.grupo||'—')}</td><td>${esc(p.cat||'Perfume')}</td><td class="num">${Number(p.estoque||0)}</td><td class="num">${brl(p.preco||0)}</td></tr>`).join('');
+  const totalUnits=rows.reduce((sum,p)=>sum+Math.max(0,Number(p.estoque)||0),0);
+  const win=window.open('','_blank');
+  if(!win)return toast('Permita pop-ups para gerar o PDF');
+  win.document.open();
+  win.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Estoque - Oliver Parfum</title><style>
+    @page{size:A4;margin:15mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#171717;margin:0}header{border-bottom:3px solid #b99755;padding-bottom:12px;margin-bottom:18px}h1{font: bold 24px Georgia,serif;letter-spacing:2px;margin:0 0 5px}.sub{font-size:10px;letter-spacing:3px;color:#98743a}.meta{display:flex;justify-content:space-between;margin:16px 0;font-size:12px}.summary{background:#f4f0e8;padding:10px 12px;border-radius:7px;font-size:12px;margin-bottom:15px}table{width:100%;border-collapse:collapse;font-size:10px}th{background:#171717;color:#fff;text-align:left;padding:9px 7px}td{padding:8px 7px;border-bottom:1px solid #ddd}tbody tr:nth-child(even){background:#faf8f4}.num{text-align:right;white-space:nowrap}footer{margin-top:20px;font-size:9px;color:#777;text-align:center}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+  </style></head><body><header><h1>OLIVER PARFUM</h1><div class="sub">LISTA DE ESTOQUE E PREÇOS</div></header><div class="meta"><span>Atualizado em: ${stamp}</span><span>${rows.length} produtos cadastrados</span></div><div class="summary"><strong>Quantidade total em estoque:</strong> ${totalUnits} unidade(s)</div><table><thead><tr><th>Produto</th><th>Tamanho</th><th>Categoria</th><th>Tipo</th><th class="num">Estoque</th><th class="num">Preço</th></tr></thead><tbody>${tableRows}</tbody></table><footer>Oliver Parfum · Lista interna de produtos e preços</footer><script>window.onload=()=>{window.focus();setTimeout(()=>window.print(),250)};<\/script></body></html>`);
+  win.document.close();
+  toast('Lista pronta para salvar em PDF');
+}
 function addClient(){let nome=$('cl_nome').value.trim();if(!nome)return toast('Informe o cliente');clients.push({nome,tel:$('cl_tel').value,cidade:$('cl_cidade').value,obs:$('cl_obs').value});store.set('clients',clients);['cl_nome','cl_tel','cl_cidade','cl_obs'].forEach(x=>$(x).value='');renderAll();toast('Cliente adicionado ✓')}
 function addSale(){let cliente=$('v_cliente').value,pi=$('v_produto').value,prod=products[+pi],q=Math.max(1,num($('v_qtd').value)),unit=num($('v_valor').value)||prod?.preco||0,total=q*unit,pago=num($('v_pago').value);if(!cliente||!prod)return toast('Selecione cliente e produto');if(q>Number(prod.estoque||0))return toast('Estoque insuficiente: disponível '+Number(prod.estoque||0));prod.estoque=Number(prod.estoque||0)-q;sales.unshift({data:new Date().toLocaleDateString('pt-BR'),cliente,produto:prod.nome,tam:prod.tam,qtd:q,unit,total,pag:$('v_pag').value,status:$('v_status').value,pago});store.set('products',products);store.set('sales',sales);$('v_pago').value='0';renderAll();toast('Venda registrada ✓ — estoque atualizado')}
 
